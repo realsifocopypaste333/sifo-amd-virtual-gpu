@@ -62,11 +62,10 @@ if have vulkaninfo; then
   vulkaninfo 2>/dev/null | awk '
     /^GPU[0-9]+:/ {
       gpu=$0
-      candidate=1
       target=0
       in_heaps=0
     }
-    candidate && /deviceName[[:space:]]*=.*AMD Radeon/ {
+    /deviceName[[:space:]]*=.*AMD Radeon/ {
       target=1
       print gpu " " $0
     }
@@ -78,11 +77,6 @@ if have vulkaninfo; then
       print
     }
     target && in_heaps && /memoryTypes: count/ {
-      in_heaps=0
-    }
-    /^GPU[0-9]+:/ && $0 != gpu {
-      candidate=1
-      target=0
       in_heaps=0
     }
   '
