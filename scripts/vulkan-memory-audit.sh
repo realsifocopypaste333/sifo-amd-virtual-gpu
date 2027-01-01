@@ -17,7 +17,7 @@ else
 fi
 
 title() {
-  printf '\\n%b%s%b\\n' "$CYAN$BOLD" "$1" "$RESET"
+  printf '\n%b%s%b\n' "$CYAN$BOLD" "$1" "$RESET"
 }
 
 have() {
@@ -28,45 +28,63 @@ bytes_to_mib() {
   awk -v b="$1" 'BEGIN { printf "%.1f MiB", b / 1048576 }'
 }
 
-printf '%b\\n' "${CYAN}${BOLD}SIFO AMD VIRTUAL GPU — READ-ONLY AUDIT${RESET}"
-printf 'Host: %s\\nKernel: %s\\nDate: %s\\n' \\
+printf '%b\n' "${CYAN}${BOLD}SIFO AMD VIRTUAL GPU — READ-ONLY AUDIT${RESET}"
+printf 'Host: %s\nKernel: %s\nDate: %s\n' \
   "$(hostname)" "$(uname -r)" "$(date -Is 2>/dev/null || date)"
 
 if [[ -r /etc/os-release ]]; then
   . /etc/os-release
-  printf 'OS: %s\\n' "${PRETTY_NAME:-unknown}"
+  printf 'OS: %s\n' "${PRETTY_NAME:-unknown}"
 fi
 
 title "1. Vulkan loader and physical devices"
 if have vulkaninfo; then
   vulkaninfo --summary 2>&1 | sed -n '1,140p'
 else
-  printf '%b\\n' "${YELLOW}vulkaninfo not found; install vulkan-tools to enable this section.${RESET}"
+  printf '%b\n' "${YELLOW}vulkaninfo not found; install vulkan-tools to enable this section.${RESET}"
 fi
 
 title "2. Per-device memory extensions"
 if have vulkaninfo; then
   vulkaninfo 2>/dev/null | awk '
-    /^GPU[0-9]+:/ { gpu=$0; print "\\n" gpu }
+    /^GPU[0-9]+:/ { gpu=$0; print "\n" gpu }
     /deviceName[[:space:]]*=/ { print "  " $0 }
     /VK_EXT_memory_budget|VK_EXT_memory_priority|VK_EXT_pageable_device_local_memory|VK_KHR_buffer_device_address/ {
       print "  " $0
     }
   '
+else
+  echo "Skipped: vulkaninfo unavailable."
 fi
 
 title "3. Radeon Vulkan heap sizes and budgets"
 if have vulkaninfo; then
   vulkaninfo 2>/dev/null | awk '
-    /^GPU[0-9]+:/ { gpu=$0; in_gpu=1; in_heaps=0 }
-    /^GPU[0-9]+:/ && $0 !~ /^GPU0:/ { in_gpu=0 }
-    /^GPU0:/ { in_gpu=1 }
-    in_gpu && /deviceName[[:space:]]*=/ { print gpu " " $0 }
-    in_gpu && /memoryHeaps: count/ { in_heaps=1; print }
-    in_gpu && in_heaps && /(memoryHeaps\\[|size[[:space:]]*=|budget[[:space:]]*=|usage[[:space:]]*=|MEMORY_HEAP_DEVICE_LOCAL_BIT)/ {
+    /^GPU[0-9]+:/ {
+      gpu=$0
+      candidate=1
+      target=0
+      in_heaps=0
+    }
+    candidate && /deviceName[[:space:]]*=.*AMD Radeon/ {
+      target=1
+      print gpu " " $0
+    }
+    target && /memoryHeaps: count/ {
+      in_heaps=1
       print
     }
-    in_gpu && in_heaps && /memoryTypes: count/ { in_heaps=0 }
+    target && in_heaps && /(memoryHeaps\[|size[[:space:]]*=|budget[[:space:]]*=|usage[[:space:]]*=|MEMORY_HEAP_DEVICE_LOCAL_BIT)/ {
+      print
+    }
+    target && in_heaps && /memoryTypes: count/ {
+      in_heaps=0
+    }
+    /^GPU[0-9]+:/ && $0 != gpu {
+      candidate=1
+      target=0
+      in_heaps=0
+    }
   '
 else
   echo "Skipped: vulkaninfo unavailable."
@@ -78,7 +96,7 @@ for f in /sys/class/drm/card*/device/mem_info_*; do
   [[ -r "$f" ]] || continue
   found=1
   value="$(cat "$f" 2>/dev/null || true)"
-  printf '%-30s %12s bytes (%s)\\n' \\
+  printf '%-30s %12s bytes (%s)\n' \
     "${f##*/}" "$value" "$(bytes_to_mib "$value")"
 done
 [[ "$found" == 0 ]] && echo "No AMDGPU memory counters found."
@@ -98,10 +116,10 @@ if have swapon; then
 fi
 
 title "7. zswap state"
-for f in /sys/module/zswap/parameters/enabled \\
+for f in /sys/module/zswap/parameters/enabled \
          /sys/module/zswap/parameters/max_pool_percent; do
   if [[ -r "$f" ]]; then
-    printf '%s: %s\\n' "${f##*/}" "$(cat "$f")"
+    printf '%s: %s\n' "${f##*/}" "$(cat "$f")"
   fi
 done
 
@@ -118,5 +136,5 @@ if [[ -d /etc/drirc.d ]]; then
 fi
 
 title "Audit complete"
-printf '%b\\n' "${GREEN}Read-only: no configuration was changed.${RESET}"
-printf '%s\\n' "Note: Vulkan heap sizes/budgets are driver-reported values, not physical SSD-backed VRAM."
+printf '%b\n' "${GREEN}Read-only: no configuration was changed.${RESET}"
+printf '%s\n' "Note: Vulkan heap sizes/budgets are driver-reported values, not physical SSD-backed VRAM."
